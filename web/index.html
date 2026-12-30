@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>模型指纹与路由体检</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f5f7f8; --card: #fff; --ink: #152026; --muted: #68767d; --line: #dce3e6; --accent: #2070a0; --good: #16794c; --warn: #ad6414; --bad: #b33737; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #101416; --card: #182024; --ink: #e8eef0; --muted: #9aa9ae; --line: #2b383d; --accent: #73b8e5; --good: #69d09a; --warn: #efb66f; --bad: #f28a8a; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    main { width: min(1100px, calc(100% - 32px)); margin: 0 auto; padding: 36px 0 56px; }
+    header { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(24px, 4vw, 36px); letter-spacing: -.03em; }
+    h2 { font-size: 17px; margin-bottom: 14px; }
+    h3 { font-size: 15px; }
+    .subtitle { color: var(--muted); margin-top: 6px; }
+    .status { color: var(--muted); text-align: right; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: 0 8px 26px rgba(20, 40, 50, .05); margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+    select, button { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); min-height: 40px; padding: 8px 11px; font: inherit; }
+    select:focus, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 28%, transparent); outline-offset: 1px; }
+    button { cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 650; padding-inline: 18px; }
+    button:disabled { cursor: wait; opacity: .55; }
+    .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+    .hint { color: var(--muted); font-size: 12px; }
+    .conclusion { border-left: 4px solid var(--line); padding: 14px 16px; background: color-mix(in srgb, var(--card) 86%, var(--accent)); border-radius: 10px; margin-bottom: 16px; }
+    .conclusion.ok { border-left-color: var(--good); }
+    .conclusion.warning { border-left-color: var(--warn); }
+    .conclusion.unknown { border-left-color: var(--muted); }
+    .conclusion strong { display: block; margin-bottom: 4px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; font-weight: 600; }
+    td small { color: var(--muted); display: block; }
+    .pill { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+    .pill.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+    .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+    .pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+    .history { display: grid; gap: 8px; }
+    .history button { text-align: left; min-height: auto; display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+    .history button span:last-child { color: var(--muted); white-space: nowrap; }
+    .empty { color: var(--muted); padding: 10px 0; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    @media (max-width: 720px) { main { width: min(100% - 20px, 1100px); padding-top: 22px; } header { display: block; } .status { text-align: left; margin-top: 10px; } .grid, .grid.three { grid-template-columns: 1fr; } .actions { align-items: stretch; flex-direction: column; } button.primary { width: 100%; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>模型指纹与路由体检</h1>
+      <p class="subtitle">用目标模型和对照模型做同条件探针，记录 Magpie 的实际服务模型与行为指纹。</p>
+    </div>
+    <div class="status" id="status" aria-live="polite">正在连接 Magpie…</div>
+  </header>
+
+  <section class="card">
+    <h2>选择体检条件</h2>
+    <div class="grid">
+      <label>目标模型
+        <select id="target-model"></select>
+      </label>
+      <label>对照模型
+        <select id="control-model"></select>
+      </label>
+      <label>目标账号（可选）
+        <select id="target-account"></select>
+      </label>
+      <label>对照账号（可选）
+        <select id="control-account"></select>
+      </label>
+    </div>
+    <div class="grid three" style="margin-top:14px">
+      <label>推理档位
+        <select id="effort"><option value="low">low</option><option value="high" selected>high</option><option value="xhigh">xhigh</option><option value="max">max</option></select>
+      </label>
+      <label>检测模式
+        <select id="mode"><option value="quick">快速初筛（2 次）</option><option value="full">完整指纹（8 次）</option></select>
+      </label>
+      <div class="actions" style="margin-top:0"><button class="primary" id="start">开始体检</button></div>
+    </div>
+    <p class="hint" style="margin-top:12px">快速模式让目标和对照各执行一轮 ModelTrace。完整模式增加到三轮 ModelTrace，并各执行一次 TraceOne。每次体检都会消耗所选账号额度。</p>
+  </section>
+
+  <section class="card" id="current" hidden>
+    <div id="conclusion"></div>
+    <h2>本次读数</h2>
+    <div class="table-wrap" id="result-table"></div>
+    <div class="actions">
+      <span class="hint" id="progress"></span>
+      <button id="export">导出 JSON</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>本地历史</h2>
+    <div class="history" id="history"><div class="empty">还没有体检记录。</div></div>
+  </section>
+</main>
+<script>
+(() => {
+  const boot = window.__MODEL_HEALTH__ || {};
+  const token = boot.token || '';
+  const $ = (id) => document.getElementById(id);
+  const state = { models: [], accounts: [], jobs: [], current: null, poll: null };
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+  const api = async (path, options = {}) => {
+    const response = await fetch(path, { ...options, headers: { authorization: `Bearer ${token}`, ...(options.headers || {}) } });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    return body;
+  };
+  const fmtTime = (value) => value ? new Date(value).toLocaleString() : '—';
+  const modelName = (id) => state.models.find((model) => model.id === id)?.name || id || '—';
+  const selectModels = () => {
+    const options = state.models.map((model) => `<option value="${esc(model.id)}">${esc(model.name)} · ${esc(model.id)}</option>`).join('');
+    $('target-model').innerHTML = options;
+    $('control-model').innerHTML = options;
+    const target = state.models.find((model) => /6\.3|astra/i.test(model.id)) || state.models[0];
+    const control = state.models.find((model) => model.id !== target?.id && /6\.2|sol|control/i.test(model.id)) || state.models.find((model) => model.id !== target?.id);
+    if (target) $('target-model').value = target.id;
+    if (control) $('control-model').value = control.id;
+  };
+  const selectAccounts = () => {
+    const options = `<option value="">自动选择账号</option>${state.accounts.map((account) => `<option value="${esc(account.id)}">${esc(account.name)} · ${esc(account.provider)}</option>`).join('')}`;
+    $('target-account').innerHTML = options;
+    $('control-account').innerHTML = options;
+  };
+  const pill = (label, kind = '') => `<span class="pill ${kind}">${esc(label)}</span>`;
+  const topCandidates = (entries) => (entries || []).map((entry) => `${esc(entry.model)} ${Math.round(Number(entry.probability || 0) * 1000) / 10}%`).join('<br>') || '—';
+  const renderRole = (role, expected) => {
+    if (!role) return '<tr><td colspan="7">尚未完成</td></tr>';
+    const route = role.calls?.find((call) => call.actualModel || call.provider);
+    const mismatch = role.calls?.some((call) => call.mismatch);
+    const mt = role.modeltrace || {};
+    const t1 = role.traceone;
+    const identity = mt.decision === 'error' ? pill('无法评分', 'bad') : mt.acceptedMatchesExpected ? pill('与请求一致', 'good') : pill(`分类为 ${mt.acceptedModel || 'unknown'}`, 'warn');
+    return `<tr>
+      <td><strong>${esc(role.model)}</strong><small>${esc(modelName(role.model))}</small></td>
+      <td>${identity}<small>判定 ${esc(mt.decision || '—')} · 有效轮次 ${esc(mt.usedOutputs || 0)}</small></td>
+      <td>${esc(mt.acceptedModel || '—')}<small>${topCandidates(mt.top)}</small></td>
+      <td>${t1 ? `${esc(t1.label)}<small>support ${t1.support == null ? '—' : Number(t1.support).toFixed(3)} / ${esc(t1.path)}</small>` : '—'}</td>
+      <td>${route ? `${esc(route.actualModel || '—')}<small>${esc(route.provider || '')} ${mismatch ? '· 路由不一致' : ''}</small>` : '—'}</td>
+      <td>${esc(route?.account || role.account || '自动')}<small>${role.calls?.length || 0} 次请求</small></td>
+      <td>${role.calls?.map((call) => `${esc(call.kind)} ${esc(call.seconds)}s · reas ${esc(call.usage?.reasoningTokens ?? '—')}`).join('<br>') || '—'}</td>
+    </tr>`;
+  };
+  const renderJob = (job) => {
+    state.current = job;
+    $('current').hidden = false;
+    const conclusion = job.conclusion;
+    $('conclusion').innerHTML = conclusion ? `<div class="conclusion ${esc(conclusion.level)}"><strong>${esc(conclusion.title)}</strong><span>${esc(conclusion.detail)}</span></div>` : `<div class="conclusion unknown"><strong>体检进行中</strong><span>当前阶段 ${esc(job.progress?.role || 'queued')}，完成 ${esc(job.progress?.index || 0)} / ${esc(job.progress?.total || 0)} 次请求。</span></div>`;
+    $('result-table').innerHTML = `<table><thead><tr><th>模型</th><th>身份判定</th><th>接收模型 / Top 5</th><th>TraceOne</th><th>实际路由</th><th>账号</th><th>请求读数</th></tr></thead><tbody>${renderRole(job.results?.target, job.config?.targetModel)}${renderRole(job.results?.control, job.config?.controlModel)}</tbody></table>`;
+    $('progress').textContent = `${job.state} · ${fmtTime(job.createdAt)} · ${job.config?.mode === 'full' ? '完整指纹' : '快速初筛'}`;
+    $('start').disabled = !['completed', 'failed', 'cancelled', 'interrupted'].includes(job.state) ? true : false;
+    if (!['completed', 'failed', 'cancelled', 'interrupted'].includes(job.state)) {
+      clearTimeout(state.poll);
+      state.poll = setTimeout(async () => { try { renderJob(await api(`/api/jobs/${job.id}`)); } catch (error) { $('status').textContent = error.message; } }, 1300);
+    } else {
+      state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
+      renderHistory();
+    }
+  };
+  const renderHistory = () => {
+    $('history').innerHTML = state.jobs.length ? state.jobs.slice(0, 20).map((job) => `<button type="button" data-job="${esc(job.id)}"><span>${esc(modelName(job.config?.targetModel))} <small>${esc(job.conclusion?.title || job.state)}</small></span><span>${esc(fmtTime(job.createdAt))}</span></button>`).join('') : '<div class="empty">还没有体检记录。</div>';
+    $('history').querySelectorAll('[data-job]').forEach((button) => button.addEventListener('click', async () => renderJob(await api(`/api/jobs/${button.dataset.job}`))));
+  };
+  const load = async () => {
+    try {
+      const bootstrap = await api('/api/bootstrap');
+      state.models = bootstrap.models || [];
+      state.accounts = bootstrap.accounts || [];
+      state.jobs = bootstrap.jobs || [];
+      selectModels(); selectAccounts(); renderHistory();
+      $('status').textContent = bootstrap.gateway?.reachable ? `已连接 Magpie · ${state.models.length} 个模型` : `Magpie 不可用：${bootstrap.gateway?.error || '未知错误'}`;
+      if (state.jobs[0]) renderJob(state.jobs[0]);
+    } catch (error) {
+      $('status').textContent = `连接失败：${error.message}`;
+      $('start').disabled = true;
+    }
+  };
+  $('start').addEventListener('click', async () => {
+    $('start').disabled = true;
+    $('status').textContent = '正在启动体检…';
+    try {
+      const job = await api('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ targetModel: $('target-model').value, controlModel: $('control-model').value, effort: $('effort').value, mode: $('mode').value, account: $('target-account').value, controlAccount: $('control-account').value }) });
+      $('status').textContent = '体检运行中'; renderJob(job);
+    } catch (error) { $('status').textContent = error.message; $('start').disabled = false; }
+  });
+  $('export').addEventListener('click', async () => {
+    if (!state.current) return;
+    const response = await fetch(`/api/jobs/${state.current.id}/export`, { headers: { authorization: `Bearer ${token}` } });
+    const blob = await response.blob();
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `model-health-${state.current.id}.json`; link.click(); URL.revokeObjectURL(link.href);
+  });
+  load();
+})();
+</script>
+</body>
+</html>
