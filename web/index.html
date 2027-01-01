@@ -3,36 +3,121 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>模型指纹与路由体检</title>
+  <title>模型体检</title>
   <style>
-    :root { color-scheme: light dark; --bg: #f5f7f8; --card: #fff; --ink: #152026; --muted: #68767d; --line: #dce3e6; --accent: #2070a0; --good: #16794c; --warn: #ad6414; --bad: #b33737; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #101416; --card: #182024; --ink: #e8eef0; --muted: #9aa9ae; --line: #2b383d; --accent: #73b8e5; --good: #69d09a; --warn: #efb66f; --bad: #f28a8a; } }
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f7;
+      --card: #ffffff;
+      --ink: #152026;
+      --muted: #5b6a71;
+      --line: #d7e0e4;
+      --accent: #1d6a98;
+      --accent-ink: #ffffff;
+      --good: #146c45;
+      --warn: #8f5410;
+      --bad: #a12f2f;
+      --tint: #eef4f7;
+      --focus: color-mix(in srgb, var(--accent) 32%, transparent);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #101416;
+        --card: #182024;
+        --ink: #e8eef0;
+        --muted: #9aa9ae;
+        --line: #2b383d;
+        --accent: #73b8e5;
+        --accent-ink: #102028;
+        --good: #69d09a;
+        --warn: #efb66f;
+        --bad: #f28a8a;
+        --tint: #1d282d;
+      }
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #101416;
+      --card: #182024;
+      --ink: #e8eef0;
+      --muted: #9aa9ae;
+      --line: #2b383d;
+      --accent: #73b8e5;
+      --accent-ink: #102028;
+      --good: #69d09a;
+      --warn: #efb66f;
+      --bad: #f28a8a;
+      --tint: #1d282d;
+    }
+    html[data-theme="light"] { color-scheme: light; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    main { width: min(1100px, calc(100% - 32px)); margin: 0 auto; padding: 36px 0 56px; }
-    header { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+    html { scrollbar-color: var(--line) transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    main { width: min(880px, calc(100% - 32px)); margin: 0 auto; padding: 32px 0 56px; }
+    header { display: flex; justify-content: space-between; gap: 20px; align-items: flex-end; margin-bottom: 22px; }
     h1, h2, h3, p { margin: 0; }
-    h1 { font-size: clamp(24px, 4vw, 36px); letter-spacing: -.03em; }
-    h2 { font-size: 17px; margin-bottom: 14px; }
+    h1 { font-size: 28px; letter-spacing: -0.03em; line-height: 1.2; }
+    h2 { font-size: 17px; margin-bottom: 12px; }
     h3 { font-size: 15px; }
-    .subtitle { color: var(--muted); margin-top: 6px; }
-    .status { color: var(--muted); text-align: right; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: 0 8px 26px rgba(20, 40, 50, .05); margin-bottom: 16px; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
-    select, button { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); min-height: 40px; padding: 8px 11px; font: inherit; }
-    select:focus, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 28%, transparent); outline-offset: 1px; }
+    .lead { color: var(--muted); margin-top: 8px; max-width: 62ch; }
+    .status { color: var(--muted); text-align: right; font-size: 13px; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+    .explain { display: grid; gap: 10px; }
+    .explain p { color: var(--muted); max-width: 68ch; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    label, .field { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+    .help { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+    select, button, summary { font: inherit; }
+    select, button {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--ink);
+      min-height: 42px;
+      padding: 8px 12px;
+    }
+    select { width: 100%; max-width: 100%; min-width: 0; }
+    label, .grid, .mode, .advanced, .panel { min-width: 0; }
+    select:hover, button:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
     button { cursor: pointer; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 650; padding-inline: 18px; }
-    button:disabled { cursor: wait; opacity: .55; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    .mode { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .mode label {
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      color: var(--ink);
+      background: var(--card);
+      cursor: pointer;
+    }
+    .mode input { width: auto; min-height: 0; margin: 0 8px 0 0; vertical-align: middle; }
+    .mode small { display: block; color: var(--muted); margin: 4px 0 0 22px; }
+    .mode label:has(input:checked) { border-color: var(--accent); background: var(--tint); }
+    details { margin-top: 14px; }
+    summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+    .advanced { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 12px; }
     .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
-    .hint { color: var(--muted); font-size: 12px; }
-    .conclusion { border-left: 4px solid var(--line); padding: 14px 16px; background: color-mix(in srgb, var(--card) 86%, var(--accent)); border-radius: 10px; margin-bottom: 16px; }
-    .conclusion.ok { border-left-color: var(--good); }
-    .conclusion.warning { border-left-color: var(--warn); }
-    .conclusion.unknown { border-left-color: var(--muted); }
-    .conclusion strong { display: block; margin-bottom: 4px; }
+    .hint { color: var(--muted); font-size: 13px; }
+    .banner { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--tint); margin-bottom: 16px; }
+    .banner.ok { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+    .banner.warning { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
+    .banner.bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+    .banner strong { display: block; font-size: 18px; margin-bottom: 6px; }
+    .banner p { color: var(--ink); max-width: 68ch; }
+    .meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    .findings { display: grid; gap: 10px; margin: 0 0 16px; padding: 0; list-style: none; }
+    .findings li { padding: 12px 0; border-top: 1px solid var(--line); }
+    .findings li:first-child { border-top: 0; padding-top: 0; }
+    .findings span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 720px; }
     th, td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: left; vertical-align: top; }
@@ -45,68 +130,94 @@
     .history { display: grid; gap: 8px; }
     .history button { text-align: left; min-height: auto; display: flex; justify-content: space-between; gap: 12px; width: 100%; }
     .history button span:last-child { color: var(--muted); white-space: nowrap; }
-    .empty { color: var(--muted); padding: 10px 0; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-    @media (max-width: 720px) { main { width: min(100% - 20px, 1100px); padding-top: 22px; } header { display: block; } .status { text-align: left; margin-top: 10px; } .grid, .grid.three { grid-template-columns: 1fr; } .actions { align-items: stretch; flex-direction: column; } button.primary { width: 100%; } }
+    @media (max-width: 720px) {
+      .history button { flex-direction: column; align-items: flex-start; }
+    }
+    .empty { color: var(--muted); padding: 4px 0; }
+    @media (max-width: 720px) {
+      main { width: min(100% - 20px, 880px); padding-top: 22px; }
+      header, .actions { display: grid; }
+      .status { text-align: left; }
+      .grid, .mode, .advanced { grid-template-columns: 1fr; }
+      button.primary { width: 100%; }
+    }
   </style>
 </head>
 <body>
 <main>
   <header>
     <div>
-      <h1>模型指纹与路由体检</h1>
-      <p class="subtitle">用目标模型和对照模型做同条件探针，记录 Magpie 的实际服务模型与行为指纹。</p>
+      <h1>模型体检</h1>
+      <p class="lead">检查这次请求有没有落到你选的模型，以及它的回答习惯像不像这个模型。结果用来发现异常迹象，不能单独证明官方把模型换笨了。</p>
     </div>
     <div class="status" id="status" aria-live="polite">正在连接 Magpie…</div>
   </header>
 
-  <section class="card">
-    <h2>选择体检条件</h2>
+  <section class="panel explain">
+    <h2>这个检查会做什么</h2>
+    <p>它会向你选的模型和一个对照模型各发几道特征题，并记下 Magpie 实际把请求交给了谁。对照模型用来确认：检测工具在当前环境下，能不能认出一个已知模型。</p>
+    <p>如果对照模型自己都认不出来，目标模型被标成别的名字也不能当成换模证据。第一次建议用快速检查。</p>
+  </section>
+
+  <section class="panel">
+    <h2>开始一次检查</h2>
     <div class="grid">
-      <label>目标模型
+      <label>要检查的模型
         <select id="target-model"></select>
       </label>
       <label>对照模型
         <select id="control-model"></select>
       </label>
-      <label>目标账号（可选）
-        <select id="target-account"></select>
-      </label>
-      <label>对照账号（可选）
-        <select id="control-account"></select>
-      </label>
     </div>
-    <div class="grid three" style="margin-top:14px">
-      <label>推理档位
-        <select id="effort"><option value="low">low</option><option value="high" selected>high</option><option value="xhigh">xhigh</option><option value="max">max</option></select>
-      </label>
-      <label>检测模式
-        <select id="mode"><option value="quick">快速初筛（2 次）</option><option value="full">完整指纹（8 次）</option></select>
-      </label>
-      <div class="actions" style="margin-top:0"><button class="primary" id="start">开始体检</button></div>
+    <p class="help">对照模型用来确认检测工具能不能认出已知模型。请选一个当前可用、并且和目标不是同一个的模型。</p>
+    <div class="mode" role="radiogroup" aria-label="检查方式">
+      <label><input type="radio" name="mode" value="quick" checked />快速检查<small>目标和对照各 1 次，适合先看有没有明显异常。</small></label>
+      <label><input type="radio" name="mode" value="full" />完整检查<small>一共 8 次请求，更稳，也更容易超时，会消耗更多额度。</small></label>
     </div>
-    <p class="hint" style="margin-top:12px">快速模式让目标和对照各执行一轮 ModelTrace。完整模式增加到三轮 ModelTrace，并各执行一次 TraceOne。每次体检都会消耗所选账号额度。</p>
+    <details>
+      <summary>高级选项</summary>
+      <div class="advanced">
+        <label>目标账号
+          <select id="target-account"></select>
+        </label>
+        <label>对照账号
+          <select id="control-account"></select>
+        </label>
+        <label>推理档位
+          <select id="effort"><option value="low">low</option><option value="high" selected>high</option><option value="xhigh">xhigh</option><option value="max">max</option></select>
+        </label>
+      </div>
+    </details>
+    <div class="actions">
+      <p class="hint">每次检查都会消耗所选账号额度。账号留空时，由 Magpie 自动选择。</p>
+      <button class="primary" id="start" type="button">开始检查</button>
+    </div>
   </section>
 
-  <section class="card" id="current" hidden>
+  <section class="panel" id="current" hidden>
     <div id="conclusion"></div>
-    <h2>本次读数</h2>
-    <div class="table-wrap" id="result-table"></div>
+    <ul class="findings" id="findings"></ul>
+    <details id="details-wrap" hidden>
+      <summary>详细读数</summary>
+      <div class="table-wrap" id="result-table" style="margin-top:12px"></div>
+    </details>
     <div class="actions">
       <span class="hint" id="progress"></span>
-      <button id="export">导出 JSON</button>
+      <button id="export" type="button">导出这次记录</button>
     </div>
   </section>
 
-  <section class="card">
-    <h2>本地历史</h2>
-    <div class="history" id="history"><div class="empty">还没有体检记录。</div></div>
+  <section class="panel">
+    <h2>以前的检查</h2>
+    <div class="history" id="history"><div class="empty">还没有检查记录。选好模型后点开始检查。</div></div>
   </section>
 </main>
 <script>
 (() => {
   const boot = window.__MODEL_HEALTH__ || {};
   const token = boot.token || '';
+  const params = new URLSearchParams(location.search);
+  if (params.get('theme') === 'dark' || params.get('theme') === 'light') document.documentElement.dataset.theme = params.get('theme');
   const $ = (id) => document.getElementById(id);
   const state = { models: [], accounts: [], jobs: [], current: null, poll: null };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
@@ -118,6 +229,10 @@
   };
   const fmtTime = (value) => value ? new Date(value).toLocaleString() : '—';
   const modelName = (id) => state.models.find((model) => model.id === id)?.name || id || '—';
+  const modelLeaf = (value) => String(value || '').split('/').at(-1).toLowerCase();
+  const sameModel = (requested, actual) => Boolean(requested && actual && (requested === actual || modelLeaf(requested) === modelLeaf(actual)));
+  const isGroup = (id) => String(id || '').startsWith('group/');
+  const modeValue = () => document.querySelector('input[name="mode"]:checked')?.value || 'quick';
   const selectModels = () => {
     const options = state.models.map((model) => `<option value="${esc(model.id)}">${esc(model.name)} · ${esc(model.id)}</option>`).join('');
     $('target-model').innerHTML = options;
@@ -134,32 +249,101 @@
   };
   const pill = (label, kind = '') => `<span class="pill ${kind}">${esc(label)}</span>`;
   const topCandidates = (entries) => (entries || []).map((entry) => `${esc(entry.model)} ${Math.round(Number(entry.probability || 0) * 1000) / 10}%`).join('<br>') || '—';
-  const renderRole = (role, expected) => {
-    if (!role) return '<tr><td colspan="7">尚未完成</td></tr>';
-    const route = role.calls?.find((call) => call.actualModel || call.provider);
-    const mismatch = role.calls?.some((call) => call.mismatch);
+  const firstRoute = (role) => role?.calls?.find((call) => call.actualModel || call.provider) || null;
+  const humanError = (error) => {
+    const text = String(error || '');
+    if (/timed out|timeout/i.test(text)) return '有一次请求超过时限还没返回。完整检查更容易超时，可以改用快速检查再试。';
+    if (/Cancelled by user|aborted/i.test(text)) return '这次检查已取消，没有完整结果。';
+    if (/插件服务在体检完成前重启/.test(text)) return '检查做到一半时插件服务重启了，这次没有完整结果。可以重新开始。';
+    return text || '检查失败，没有留下完整结果。';
+  };
+  const stateLabel = (job) => ({
+    queued: '排队中',
+    running: '检查中',
+    completed: job.conclusion?.title || '已完成',
+    failed: '检查失败',
+    cancelled: '已取消',
+    interrupted: '中途停止',
+  }[job.state] || job.state);
+  const routeSentence = (role, requested) => {
+    const route = firstRoute(role);
+    if (!route?.actualModel) return '还没有读到实际服务模型。';
+    if (isGroup(requested)) return `你请求的是路由组 ${requested}，实际落到了 ${route.actualModel}。`;
+    if (sameModel(requested, route.actualModel)) return requested === route.actualModel ? `请求 ${requested}，实际也落到了这个模型。` : `请求 ${requested}，实际落到了 ${route.actualModel}。这是同一模型的正常路由解析。`;
+    return `请求 ${requested}，实际落到了 ${route.actualModel}。这和你选的模型不一致。`;
+  };
+  const identitySentence = (role, requested, kind) => {
+    const mt = role?.modeltrace || {};
+    if (!role) return '还没有身份读数。';
+    if (mt.decision === 'error') return '这次身份特征没能评分。';
+    if (mt.acceptedMatchesExpected || sameModel(requested, mt.acceptedModel)) return `回答习惯被识别为 ${mt.acceptedModel || requested}，和请求的模型对得上。`;
+    if (kind === 'control') return `回答习惯被识别为 ${mt.acceptedModel || '未知模型'}，没有认出对照模型自己。这种情况下，目标模型的身份读数也不能当成换模证据。`;
+    return `回答习惯被识别为 ${mt.acceptedModel || '未知模型'}，和请求的 ${requested} 对不上。这只是行为特征，还要看对照模型能不能被认出来。`;
+  };
+  const renderBanner = (job) => {
+    if (job.state === 'running' || job.state === 'queued') {
+      const stage = job.progress?.role === 'control' ? '对照模型' : job.progress?.role === 'target' ? '目标模型' : '准备中';
+      return `<div class="banner"><strong>正在检查</strong><p>当前在测${esc(stage)}，已完成 ${esc(job.progress?.index || 0)} / ${esc(job.progress?.total || 0)} 次请求。请先不要关闭 Magpie。</p><div class="meta">${esc(jobMeta(job))}</div></div>`;
+    }
+    if (job.state === 'failed' || job.state === 'cancelled' || job.state === 'interrupted') {
+      const title = job.state === 'failed' ? '检查没有完成' : stateLabel(job);
+      return `<div class="banner bad"><strong>${esc(title)}</strong><p>${esc(humanError(job.error))}</p><div class="meta">${esc(jobMeta(job))}</div></div>`;
+    }
+    const conclusion = job.conclusion || {};
+    const level = conclusion.level === 'ok' ? 'ok' : conclusion.level === 'warning' ? 'warning' : '';
+    return `<div class="banner ${level}"><strong>${esc(conclusion.title || '检查已完成')}</strong><p>${esc(conclusion.detail || '请结合下面的读数判断。')}</p><div class="meta">${esc(jobMeta(job))}</div></div>`;
+  };
+  const jobMeta = (job) => {
+    const mode = job.config?.mode === 'full' ? '完整检查' : '快速检查';
+    return `${fmtTime(job.createdAt)} · ${mode} · 目标 ${job.config?.targetModel || '—'} · 对照 ${job.config?.controlModel || '—'}`;
+  };
+  const renderFindings = (job) => {
+    if (job.state !== 'completed') {
+      $('findings').innerHTML = '';
+      return;
+    }
+    const target = job.results?.target;
+    const control = job.results?.control;
+    const items = [
+      ['目标模型实际落到哪', routeSentence(target, job.config?.targetModel)],
+      ['目标模型的身份读数', identitySentence(target, job.config?.targetModel, 'target')],
+      ['对照模型能不能被认出', identitySentence(control, job.config?.controlModel, 'control')],
+      ['对照模型实际落到哪', routeSentence(control, job.config?.controlModel)],
+    ];
+    $('findings').innerHTML = items.map(([label, text]) => `<li><span>${esc(label)}</span>${esc(text)}</li>`).join('');
+  };
+  const renderRole = (role) => {
+    if (!role) return '<tr><td colspan="7">这次没有留下读数</td></tr>';
+    const route = firstRoute(role);
+    const requested = role.calls?.[0]?.requestedModel || role.model;
+    const mismatch = route?.actualModel && !isGroup(requested) && !sameModel(requested, route.actualModel);
     const mt = role.modeltrace || {};
     const t1 = role.traceone;
-    const identity = mt.decision === 'error' ? pill('无法评分', 'bad') : mt.acceptedMatchesExpected ? pill('与请求一致', 'good') : pill(`分类为 ${mt.acceptedModel || 'unknown'}`, 'warn');
+    const identity = mt.decision === 'error' ? pill('无法评分', 'bad') : (mt.acceptedMatchesExpected || sameModel(role.model, mt.acceptedModel) ? pill('与请求一致', 'good') : pill(`分类为 ${mt.acceptedModel || 'unknown'}`, 'warn'));
     return `<tr>
       <td><strong>${esc(role.model)}</strong><small>${esc(modelName(role.model))}</small></td>
       <td>${identity}<small>判定 ${esc(mt.decision || '—')} · 有效轮次 ${esc(mt.usedOutputs || 0)}</small></td>
       <td>${esc(mt.acceptedModel || '—')}<small>${topCandidates(mt.top)}</small></td>
-      <td>${t1 ? `${esc(t1.label)}<small>support ${t1.support == null ? '—' : Number(t1.support).toFixed(3)} / ${esc(t1.path)}</small>` : '—'}</td>
-      <td>${route ? `${esc(route.actualModel || '—')}<small>${esc(route.provider || '')} ${mismatch ? '· 路由不一致' : ''}</small>` : '—'}</td>
+      <td>${t1 ? `${esc(t1.label)}<small>支持度 ${t1.support == null ? '—' : Number(t1.support).toFixed(3)}</small>` : '—'}</td>
+      <td>${route ? `${esc(route.actualModel || '—')}<small>${esc(route.provider || '')}${mismatch ? ' · 和请求不一致' : isGroup(requested) ? ' · 路由组已解析' : ''}</small>` : '—'}</td>
       <td>${esc(route?.account || role.account || '自动')}<small>${role.calls?.length || 0} 次请求</small></td>
-      <td>${role.calls?.map((call) => `${esc(call.kind)} ${esc(call.seconds)}s · reas ${esc(call.usage?.reasoningTokens ?? '—')}`).join('<br>') || '—'}</td>
+      <td>${role.calls?.map((call) => `${esc(call.kind === 'traceone' ? '身份题' : '特征题')} ${esc(call.seconds)} 秒 · 思考 ${esc(call.usage?.reasoningTokens ?? '—')}`).join('<br>') || '—'}</td>
     </tr>`;
   };
   const renderJob = (job) => {
     state.current = job;
     $('current').hidden = false;
-    const conclusion = job.conclusion;
-    $('conclusion').innerHTML = conclusion ? `<div class="conclusion ${esc(conclusion.level)}"><strong>${esc(conclusion.title)}</strong><span>${esc(conclusion.detail)}</span></div>` : `<div class="conclusion unknown"><strong>体检进行中</strong><span>当前阶段 ${esc(job.progress?.role || 'queued')}，完成 ${esc(job.progress?.index || 0)} / ${esc(job.progress?.total || 0)} 次请求。</span></div>`;
-    $('result-table').innerHTML = `<table><thead><tr><th>模型</th><th>身份判定</th><th>接收模型 / Top 5</th><th>TraceOne</th><th>实际路由</th><th>账号</th><th>请求读数</th></tr></thead><tbody>${renderRole(job.results?.target, job.config?.targetModel)}${renderRole(job.results?.control, job.config?.controlModel)}</tbody></table>`;
-    $('progress').textContent = `${job.state} · ${fmtTime(job.createdAt)} · ${job.config?.mode === 'full' ? '完整指纹' : '快速初筛'}`;
-    $('start').disabled = !['completed', 'failed', 'cancelled', 'interrupted'].includes(job.state) ? true : false;
-    if (!['completed', 'failed', 'cancelled', 'interrupted'].includes(job.state)) {
+    $('conclusion').innerHTML = renderBanner(job);
+    renderFindings(job);
+    const hasDetails = Boolean(job.results?.target || job.results?.control);
+    $('details-wrap').hidden = !hasDetails;
+    if (hasDetails) {
+      $('result-table').innerHTML = `<table><thead><tr><th>模型</th><th>身份判定</th><th>最像哪个模型</th><th>第二套身份题</th><th>实际路由</th><th>账号</th><th>请求读数</th></tr></thead><tbody>${renderRole(job.results?.target)}${renderRole(job.results?.control)}</tbody></table>`;
+    }
+    $('progress').textContent = `${stateLabel(job)} · ${fmtTime(job.finishedAt || job.createdAt)}`;
+    const busy = !['completed', 'failed', 'cancelled', 'interrupted'].includes(job.state);
+    $('start').disabled = busy;
+    if (busy) {
       clearTimeout(state.poll);
       state.poll = setTimeout(async () => { try { renderJob(await api(`/api/jobs/${job.id}`)); } catch (error) { $('status').textContent = error.message; } }, 1300);
     } else {
@@ -168,7 +352,7 @@
     }
   };
   const renderHistory = () => {
-    $('history').innerHTML = state.jobs.length ? state.jobs.slice(0, 20).map((job) => `<button type="button" data-job="${esc(job.id)}"><span>${esc(modelName(job.config?.targetModel))} <small>${esc(job.conclusion?.title || job.state)}</small></span><span>${esc(fmtTime(job.createdAt))}</span></button>`).join('') : '<div class="empty">还没有体检记录。</div>';
+    $('history').innerHTML = state.jobs.length ? state.jobs.slice(0, 20).map((job) => `<button type="button" data-job="${esc(job.id)}"><span>${esc(modelName(job.config?.targetModel))} <small>${esc(stateLabel(job))}</small></span><span>${esc(fmtTime(job.createdAt))}</span></button>`).join('') : '<div class="empty">还没有检查记录。选好模型后点开始检查。</div>';
     $('history').querySelectorAll('[data-job]').forEach((button) => button.addEventListener('click', async () => renderJob(await api(`/api/jobs/${button.dataset.job}`))));
   };
   const load = async () => {
@@ -187,10 +371,11 @@
   };
   $('start').addEventListener('click', async () => {
     $('start').disabled = true;
-    $('status').textContent = '正在启动体检…';
+    $('status').textContent = '正在启动检查…';
     try {
-      const job = await api('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ targetModel: $('target-model').value, controlModel: $('control-model').value, effort: $('effort').value, mode: $('mode').value, account: $('target-account').value, controlAccount: $('control-account').value }) });
-      $('status').textContent = '体检运行中'; renderJob(job);
+      const job = await api('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ targetModel: $('target-model').value, controlModel: $('control-model').value, effort: $('effort').value, mode: modeValue(), account: $('target-account').value, controlAccount: $('control-account').value }) });
+      $('status').textContent = '检查进行中';
+      renderJob(job);
     } catch (error) { $('status').textContent = error.message; $('start').disabled = false; }
   });
   $('export').addEventListener('click', async () => {

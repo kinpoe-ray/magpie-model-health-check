@@ -1,7 +1,7 @@
 {
   "name": "magpie-model-health-check",
-  "version": "0.1.0",
-  "description": "Magpie page plugin for model fingerprint, route and reasoning health checks.",
+  "version": "0.1.1",
+  "description": "Magpie page plugin that checks whether a request landed on the chosen model.",
   "type": "module",
   "license": "MIT",
   "main": "dist/plugin.js",
@@ -27,10 +27,10 @@
     "page": {
       "title": "Model Health",
       "titles": {
-        "zh": "模型指纹与路由体检",
-        "zh-TW": "模型指紋與路由體檢",
-        "ja": "モデル指紋とルート検査",
-        "de": "Modell- und Routenprüfung"
+        "zh": "模型体检",
+        "zh-TW": "模型體檢",
+        "ja": "モデル検査",
+        "de": "Modellprüfung"
       },
       "file": "page/index.html",
       "icon": "page/icon.svg",

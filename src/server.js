@@ -266,7 +266,7 @@ async function requestProbe({ gateway, apiKey, model, account, effort, prompt, s
     provider: provider || null,
     account: route.account || account || null,
     routeError: route.error || null,
-    mismatch: Boolean(actualModel && actualModel !== model),
+    mismatch: Boolean(actualModel && !routeMatches(model, actualModel)),
   };
 }
 
@@ -279,6 +279,12 @@ function modelMatches(expected, observed) {
   const a = String(expected).toLowerCase();
   const b = String(observed).toLowerCase();
   return a === b || modelLeaf(a) === modelLeaf(b);
+}
+
+function routeMatches(requested, actual) {
+  if (!requested || !actual) return false;
+  if (String(requested).toLowerCase().startsWith('group/')) return true;
+  return modelMatches(requested, actual);
 }
 
 function summarizeModelTrace(result, expectedModel) {
@@ -601,7 +607,7 @@ export async function startServer(input = {}) {
           } catch (error) {
             cat = { models: [], accounts: [], error: maskError(error, opt.apiKey) };
           }
-          return json({ version: '0.1.0', ...cat, jobs: sortedJobs(history.jobs), gateway: { url: opt.gateway, reachable: !cat.error, error: cat.error || null } }, 200, cors);
+          return json({ version: '0.1.1', ...cat, jobs: sortedJobs(history.jobs), gateway: { url: opt.gateway, reachable: !cat.error, error: cat.error || null } }, 200, cors);
         }
         if (path === '/api/models' && request.method === 'GET') return json(await catalog(opt.gateway, opt.apiKey), 200, cors);
         if (path === '/api/run' && request.method === 'POST') {
