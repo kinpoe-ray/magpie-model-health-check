@@ -5,6 +5,8 @@ import { extname, join, relative, resolve } from 'node:path';
 import { identifyCodex, preparePairs48 } from '../assets/traceone/pairs48.js';
 import { generateChallenges } from '../assets/modeltrace/challenge-browser.js';
 import { analyzeGlobalOutputs } from '../assets/modeltrace/fingerprint-core.js';
+import { dubiasChallenges, dubiasConclusion, dubiasSample, modelMatches, openDubias, scoreDubias } from './dubias.js';
+import { version } from '../package.json';
 
 const DEFAULT_PORT = 3489;
 const DEFAULT_GATEWAY = 'http://127.0.0.1:3425';
@@ -41,7 +43,6 @@ const json = (value, status = 200, headers = {}) =>
     },
   });
 const id = () => crypto.randomUUID();
-const isTerminal = (job) => ['completed', 'failed', 'cancelled', 'interrupted'].includes(job.state);
 
 function maskError(error, secret) {
   return errorText(error).replaceAll(secret || '\u0000', '[redacted]').slice(0, 800);
@@ -167,13 +168,15 @@ async function readCompletion(response, startedAt) {
   let output = '';
   let usage;
   let responseModel;
+  let truncated = false;
   if (!contentType.toLowerCase().includes('text/event-stream')) {
     const body = await response.json();
     if (body?.error) throw new Error(text(body.error.message) || 'Gateway returned an error.');
     responseModel = text(body.model) || undefined;
     usage = body.usage;
     output = extractText(body.choices?.[0]?.message);
-    return { output, usage, responseModel, seconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)) };
+    truncated = body.choices?.[0]?.finish_reason === 'length';
+    return { output, usage, responseModel, truncated, seconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)) };
   }
   if (!response.body) throw new Error('Gateway returned an empty stream.');
   const reader = response.body.getReader();
@@ -192,8 +195,9 @@ async function readCompletion(response, startedAt) {
         if (!event) continue;
         if (event.error) throw new Error(text(event.error.message) || 'Gateway returned an error.');
         responseModel ||= text(event.model) || undefined;
-        usage ||= event.usage;
+        usage = event.usage ?? usage;
         const choice = event.choices?.[0];
+        truncated ||= choice?.finish_reason === 'length';
         const delta = choice?.delta || {};
         if (typeof delta.content === 'string') output += delta.content;
       }
@@ -201,7 +205,7 @@ async function readCompletion(response, startedAt) {
   } finally {
     reader.releaseLock();
   }
-  return { output, usage, responseModel, seconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)) };
+  return { output, usage, responseModel, truncated, seconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)) };
 }
 
 async function getRoute(gateway, apiKey, session) {
@@ -254,13 +258,14 @@ async function requestProbe({ gateway, apiKey, model, account, effort, prompt, s
   }
   const completion = await readCompletion(response, startedAt);
   const route = await getRoute(gateway, apiKey, session);
-  const actualModel = decodeHeader(response.headers.get('x-magpie-model')) || completion.responseModel || route.model;
+  const reported = [decodeHeader(response.headers.get('x-magpie-model')), route.model, completion.responseModel];
+  const actualModel = reported.find((name) => name && !/^(group|auto)\//i.test(name)) || reported.find(Boolean);
   const provider = decodeHeader(response.headers.get('x-magpie-provider')) || route.provider;
   return {
     text: completion.output,
+    truncated: completion.truncated,
     usage: completion.usage || null,
     seconds: completion.seconds,
-    session,
     requestedModel: model,
     actualModel: actualModel || null,
     provider: provider || null,
@@ -268,17 +273,6 @@ async function requestProbe({ gateway, apiKey, model, account, effort, prompt, s
     routeError: route.error || null,
     mismatch: Boolean(actualModel && !routeMatches(model, actualModel)),
   };
-}
-
-function modelLeaf(value) {
-  return String(value || '').split('/').at(-1).toLowerCase();
-}
-
-function modelMatches(expected, observed) {
-  if (!expected || !observed) return false;
-  const a = String(expected).toLowerCase();
-  const b = String(observed).toLowerCase();
-  return a === b || modelLeaf(a) === modelLeaf(b);
 }
 
 function routeMatches(requested, actual) {
@@ -323,75 +317,75 @@ function shortUsage(usage) {
   };
 }
 
-async function runRole({ job, role, model, account, prompts, effort, mode, gateway, apiKey, signal }) {
+async function runRole({ job, role, model, account, detector, gateway, apiKey, signal, save }) {
+  const { effort, mode, engine } = job.config;
+  const prompts = job.probePrompts;
   const outputs = [];
   const calls = [];
+  const result = { model, account: account || null, calls };
+  job.results[role] = result;
+  job.progress.role = role;
+  const ask = async (kind, prompt, level) => {
+    signal.throwIfAborted();
+    const probe = await requestProbe({ gateway, apiKey, model, account, effort: level, prompt, signal });
+    const { text: reply, usage, ...metadata } = probe;
+    const call = { ...metadata, kind, index: calls.length + 1, usage: shortUsage(usage), numbers: reply.match(/\b\d+\b/g)?.length || 0 };
+    calls.push(call);
+    job.progress.index += 1;
+    await save(job);
+    return probe;
+  };
   for (let index = 0; index < prompts.length; index += 1) {
-    job.progress = { role, index: index + 1, total: prompts.length * 2 + (mode === 'full' ? 2 : 0) };
-    const probe = await requestProbe({ gateway, apiKey, model, account, effort, prompt: prompts[index].prompt, signal });
-    outputs.push({ text: probe.text, expected_count: prompts[index].expected_count });
-    calls.push({
-      kind: 'modeltrace',
-      index: index + 1,
-      requestedModel: probe.requestedModel,
-      actualModel: probe.actualModel,
-      provider: probe.provider,
-      account: probe.account,
-      mismatch: probe.mismatch,
-      routeError: probe.routeError,
-      seconds: probe.seconds,
-      usage: shortUsage(probe.usage),
-      numbers: probe.text.match(/\b\d+\b/g)?.length || 0,
-    });
+    const { prompt, expected_count } = prompts[index];
+    const probe = await ask(engine, prompt, effort);
+    if (detector) {
+      const sample = dubiasSample(probe, expected_count);
+      calls[index].numbers = sample.count;
+      outputs.push(sample);
+    } else {
+      outputs.push({ text: probe.text, expected_count });
+    }
+  }
+  signal.throwIfAborted();
+  if (detector) {
+    result.dubias = scoreDubias(detector, outputs, calls);
+    return;
   }
   const scorers = await loadScorers();
-  let modeltrace;
   try {
-    modeltrace = summarizeModelTrace(analyzeGlobalOutputs(outputs, scorers.modeltraceBank), model);
+    result.modeltrace = summarizeModelTrace(analyzeGlobalOutputs(outputs, scorers.modeltraceBank), model);
   } catch (error) {
-    modeltrace = { decision: 'error', acceptedModel: null, acceptedMatchesExpected: false, top: [], unknownProbability: 1, usedOutputs: 0, rejectReason: errorText(error).slice(0, 400) };
+    result.modeltrace = { decision: 'error', acceptedModel: null, acceptedMatchesExpected: false, top: [], unknownProbability: 1, usedOutputs: 0, rejectReason: errorText(error).slice(0, 400) };
   }
-  let traceone = null;
+  result.traceone = null;
   if (mode === 'full') {
-    job.progress = { role, index: prompts.length + 1, total: prompts.length * 2 + 2 };
-    const prompt = await TRACEONE_PROMPT.text();
-    const probe = await requestProbe({ gateway, apiKey, model, account, effort: 'low', prompt, signal });
-    calls.push({
-      kind: 'traceone',
-      requestedModel: probe.requestedModel,
-      actualModel: probe.actualModel,
-      provider: probe.provider,
-      account: probe.account,
-      mismatch: probe.mismatch,
-      routeError: probe.routeError,
-      seconds: probe.seconds,
-      usage: shortUsage(probe.usage),
-      numbers: probe.text.match(/\b\d+\b/g)?.length || 0,
-    });
-    traceone = summarizeTraceOne(scorers.traceone(probe.text), model);
+    const probe = await ask('traceone', await TRACEONE_PROMPT.text(), 'low');
+    result.traceone = summarizeTraceOne(scorers.traceone(probe.text), model);
   }
-  return { model, account: account || null, modeltrace, traceone, calls };
 }
 
 function buildConclusion(job) {
-  const target = job.results.target;
-  const control = job.results.control;
-  const controlPass = control.modeltrace?.acceptedMatchesExpected === true;
-  const controlHasEvidence = control.modeltrace?.decision && control.modeltrace.decision !== 'error';
-  const targetMismatch = target.calls.some((call) => call.mismatch);
-  const controlMismatch = control.calls.some((call) => call.mismatch);
-  if (!controlHasEvidence || !controlPass) {
+  const { target, control } = job.results;
+  if ([target, control].some((role) => role?.calls.some((call) => call.mismatch))) {
+    return {
+      level: 'warning',
+      title: '网关返回的模型与请求不同',
+      detail: '请先检查下方每次请求的实际路由和回退记录。指纹不能证明发生了换模。',
+    };
+  }
+  if (job.config.engine === 'dubias') return dubiasConclusion(job.results);
+  if (control.modeltrace?.decision !== 'accept' || !control.modeltrace.acceptedMatchesExpected) {
     return {
       level: 'unknown',
       title: '当前环境无法判别模型身份',
       detail: '对照模型没有被当前指纹工具稳定识别为自身。此次读数可以保留为行为记录，不能据此判断目标模型被替换。',
     };
   }
-  if (targetMismatch || controlMismatch) {
+  if (target.modeltrace?.decision !== 'accept' || !target.modeltrace.acceptedModel) {
     return {
-      level: 'warning',
-      title: '发现请求模型与实际服务模型不一致',
-      detail: 'Magpie 返回的实际模型与请求模型不同。身份指纹只作为辅助证据，优先检查路由配置和回退记录。',
+      level: 'unknown',
+      title: '目标模型的指纹证据不足',
+      detail: target.modeltrace?.rejectReason || '本次无法判断模型身份。',
     };
   }
   if (target.modeltrace?.acceptedModel && !target.modeltrace.acceptedMatchesExpected) {
@@ -408,22 +402,28 @@ function buildConclusion(job) {
   };
 }
 
-async function makeJob(config) {
-  const count = config.mode === 'full' ? 3 : 1;
-  const prompts = generateChallenges(count);
+function makeJob(config) {
+  const mode = config.mode ?? (config.controlModel ? (config.engine === 'dubias' ? 'compare' : 'quick') : 'single');
+  if (!['single', 'compare', 'quick', 'full'].includes(mode)) throw new Error('未知的检查方式。');
+  const dubias = mode === 'single' || mode === 'compare';
+  const engine = dubias ? 'dubias' : 'modeltrace';
+  if (config.engine && config.engine !== engine) throw new Error('指纹引擎和检查方式不匹配。');
+  const prompts = dubias ? dubiasChallenges() : generateChallenges(mode === 'full' ? 3 : 1);
+  const total = (prompts.length + Number(mode === 'full')) * (mode === 'single' ? 1 : 2);
   return {
     id: id(),
     createdAt: new Date().toISOString(),
     state: 'queued',
     config: {
       targetModel: text(config.targetModel),
-      controlModel: text(config.controlModel),
+      controlModel: mode === 'single' ? '' : text(config.controlModel),
       effort: text(config.effort) || 'high',
-      mode: config.mode === 'full' ? 'full' : 'quick',
+      mode,
+      engine,
       account: text(config.account) || '',
-      controlAccount: text(config.controlAccount) || text(config.account) || '',
+      controlAccount: mode === 'single' ? '' : text(config.controlAccount),
     },
-    progress: { role: 'queued', index: 0, total: count * 2 + (config.mode === 'full' ? 2 : 0) },
+    progress: { role: 'queued', index: 0, total },
     probePrompts: prompts,
     prompts: prompts.map(({ id: promptId, expected_count }) => ({ id: promptId, expected_count })),
     results: { target: null, control: null },
@@ -432,38 +432,21 @@ async function makeJob(config) {
   };
 }
 
-async function startJob(job, { gateway, apiKey, save, active }) {
+async function startJob(job, { gateway, apiKey, dataDir, save, active }) {
   const controller = new AbortController();
   active.set(job.id, controller);
   job.state = 'running';
-  await save(job);
   try {
-    const prompts = job.probePrompts || generateChallenges(job.config.mode === 'full' ? 3 : 1);
-    job.results.target = await runRole({
-      job,
-      role: 'target',
-      model: job.config.targetModel,
-      account: job.config.account,
-      prompts,
-      effort: job.config.effort,
-      mode: job.config.mode,
-      gateway,
-      apiKey,
-      signal: controller.signal,
-    });
+    if (job.config.engine === 'dubias') job.progress.role = 'loading';
     await save(job);
-    job.results.control = await runRole({
-      job,
-      role: 'control',
-      model: job.config.controlModel,
-      account: job.config.controlAccount,
-      prompts,
-      effort: job.config.effort,
-      mode: job.config.mode,
-      gateway,
-      apiKey,
-      signal: controller.signal,
-    });
+    const detector = job.config.engine === 'dubias' ? await openDubias(dataDir) : null;
+    const context = { job, gateway, apiKey, detector, save, signal: controller.signal };
+    await runRole({ ...context, role: 'target', model: job.config.targetModel, account: job.config.account });
+    if (job.config.controlModel) {
+      await save(job);
+      await runRole({ ...context, role: 'control', model: job.config.controlModel, account: job.config.controlAccount });
+    }
+    controller.signal.throwIfAborted();
     job.conclusion = buildConclusion(job);
     job.state = 'completed';
   } catch (error) {
@@ -472,7 +455,7 @@ async function startJob(job, { gateway, apiKey, save, active }) {
     if (job.state === 'cancelled') job.conclusion = { level: 'unknown', title: '体检已取消', detail: '本次结果没有完成，未用于身份判定。' };
   } finally {
     job.finishedAt = new Date().toISOString();
-    job.progress = { role: 'done', index: job.progress?.total || 0, total: job.progress?.total || 0 };
+    if (job.state === 'completed') job.progress.role = 'done';
     active.delete(job.id);
     await save(job);
   }
@@ -607,7 +590,7 @@ export async function startServer(input = {}) {
           } catch (error) {
             cat = { models: [], accounts: [], error: maskError(error, opt.apiKey) };
           }
-          return json({ version: '0.1.1', ...cat, jobs: sortedJobs(history.jobs), gateway: { url: opt.gateway, reachable: !cat.error, error: cat.error || null } }, 200, cors);
+          return json({ version, ...cat, jobs: sortedJobs(history.jobs), gateway: { url: opt.gateway, reachable: !cat.error, error: cat.error || null } }, 200, cors);
         }
         if (path === '/api/models' && request.method === 'GET') return json(await catalog(opt.gateway, opt.apiKey), 200, cors);
         if (path === '/api/run' && request.method === 'POST') {
@@ -616,12 +599,12 @@ export async function startServer(input = {}) {
           const config = await readJsonBody(request);
           const cat = await catalog(opt.gateway, opt.apiKey);
           const modelIds = new Set(cat.models.map((item) => item.id));
-          if (!modelIds.has(config.targetModel) || !modelIds.has(config.controlModel)) return json({ error: '目标模型或对照模型不在 Magpie 模型目录中。' }, 400, cors);
-          if (config.targetModel === config.controlModel) return json({ error: '目标模型和对照模型需要选择不同模型。' }, 400, cors);
-          const job = await makeJob(config);
+          const job = makeJob(config);
+          if (!modelIds.has(job.config.targetModel) || (job.config.mode !== 'single' && !modelIds.has(job.config.controlModel))) return json({ error: '目标模型或对照模型不在 Magpie 模型目录中。' }, 400, cors);
+          if (modelMatches(job.config.targetModel, job.config.controlModel)) return json({ error: '目标模型和对照模型需要选择不同模型。' }, 400, cors);
+          if (active.size) return json({ error: '已有体检正在运行。' }, 409, cors);
           history.jobs.set(job.id, job);
-          await save(job);
-          void startJob(job, { gateway: opt.gateway, apiKey: opt.apiKey, save, active });
+          void startJob(job, { ...opt, save, active }).catch((error) => console.error('体检记录写入失败', error.message));
           return json(job, 202, cors);
         }
         const match = path.match(/^\/api\/jobs\/([\w-]+)(?:\/(cancel|export))?$/);
