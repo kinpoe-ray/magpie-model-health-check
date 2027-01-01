@@ -370,7 +370,7 @@ function buildConclusion(job) {
     return {
       level: 'warning',
       title: '网关返回的模型与请求不同',
-      detail: '请先检查下方每次请求的实际路由和回退记录。指纹不能证明发生了换模。',
+      detail: '先看每次请求实际落到了哪个模型。',
     };
   }
   if (job.config.engine === 'dubias') return dubiasConclusion(job.results);
@@ -378,7 +378,7 @@ function buildConclusion(job) {
     return {
       level: 'unknown',
       title: '当前环境无法判别模型身份',
-      detail: '对照模型没有被当前指纹工具稳定识别为自身。此次读数可以保留为行为记录，不能据此判断目标模型被替换。',
+      detail: '对照模型没有被认出来，这次不能判断换模。',
     };
   }
   if (target.modeltrace?.decision !== 'accept' || !target.modeltrace.acceptedModel) {
@@ -392,13 +392,13 @@ function buildConclusion(job) {
     return {
       level: 'warning',
       title: '目标模型的行为指纹与请求模型不一致',
-      detail: `对照模型通过了同一运行环境的校验，目标模型被分类为 ${target.modeltrace.acceptedModel}。这仍属于行为证据，不能单独证明后端权重发生替换。`,
+      detail: `对照通过了，目标被分成 ${target.modeltrace.acceptedModel}。`,
     };
   }
   return {
     level: 'ok',
     title: '当前体检未发现明确的身份或路由异常',
-    detail: '目标模型与对照模型在本次运行条件下没有出现可确认的身份偏差。需要长期对比时，请保留相同档位、账号和运行时。',
+    detail: '这次没有看到明确异常。',
   };
 }
 

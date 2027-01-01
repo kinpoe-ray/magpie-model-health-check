@@ -74,14 +74,14 @@ export function dubiasConclusion({ target, control }) {
       return unknown('两边实际用了同一个模型', '请选择其他模型作对照。');
     }
     if (control.dubias.actualRank !== 1) {
-      return unknown('对照模型没有排在第一', '本次指纹未通过对照，不能据此判断目标模型被替换。');
+      return unknown('对照模型没有排在第一', '对照没通过，这次不能判断换模。');
     }
   }
   const score = target.dubias;
   if (score.rejectReason) return unknown('目标无法评分', score.rejectReason);
   const matches = score.actualRank === 1;
-  const detail = `在参考库中，回答最像 ${score.prediction}。${control ? '对照结果一致' : '本次没有对照'}，仅凭排名不能确认真实身份或能力变化。`;
-  if (!control) return unknown('单模型检查完成，仅供参考', detail);
+  const detail = `最像 ${score.prediction}。`;
+  if (!control) return unknown('单模型检查完成', detail);
   return {
     level: matches ? 'unknown' : 'warning',
     title: matches ? '指纹排名与网关记录一致' : '指纹排名与网关记录不同，建议复测',

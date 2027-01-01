@@ -1,6 +1,6 @@
 {
   "name": "magpie-model-health-check",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Magpie page plugin that checks whether a request landed on the chosen model.",
   "type": "module",
   "license": "MIT",
